@@ -1,0 +1,12 @@
+from taxwhiz.types import Form16, BankSummary, RentInfo
+from taxwhiz.rules import compute_deductions
+
+
+def test_hra_basic_case():
+    form = Form16(section_80c_investments=150000)
+    bank = BankSummary(savings_interest=12000)
+    rent = RentInfo(monthly_rent=15000, months_paid=12, city="Pune")
+    d = compute_deductions(form, bank, rent, basic_da=600000, hra_received=200000)
+    assert d["80C"] == 150000
+    assert d["80TTA"] == 10000
+    assert d["HRA_Exempt"] > 0

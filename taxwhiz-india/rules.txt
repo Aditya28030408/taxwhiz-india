@@ -1,0 +1,65 @@
+from __future__ import annotations
+import yaml
+from dataclasses import asdict
+from typing import Dict, Optional
+from .types import Form16, BankSummary, RentInfo
+
+
+DEFAULT_RULES_PATH = "data/rules/fy_default.yaml"
+
+
+class Rules:
+def __init__(self, path: str = DEFAULT_RULES_PATH):
+with open(path, "r", encoding="utf-8") as f:
+self.cfg = yaml.safe_load(f)
+
+
+def limit(self, key: str, default: float = 0.0) -> float:
+return (
+self.cfg.get("limits", {}).get(key, default)
+if isinstance(self.cfg.get("limits", {}), dict)
+else default
+)
+
+
+def hra_city_cap(self, city: Optional[str]) -> float:
+cap = 40
+metros = set(self.cfg.get("hra", {}).get("metro_cities", []))
+if city and city in metros:
+cap = 50
+return cap
+
+
+
+
+def compute_hra_exemption(basic_da: float, hra_received: float, annual_rent: float, city: Optional[str], rules: Rules) -> float:
+rent_minus_10pct_basic = max(0.0, annual_rent - 0.10 * basic_da)
+city_cap = rules.hra_city_cap(city) / 100.0 * basic_da
+return max(0.0, min(hra_received, rent_minus_10pct_basic, city_cap))
+
+
+
+
+def compute_deductions(form: Form16, bank: BankSummary, rent: RentInfo, *, basic_da: float = 0.0, hra_received: float = 0.0, rules_path: str = DEFAULT_RULES_PATH) -> Dict[str, float]:
+rules = Rules(rules_path)
+
+
+d80c_cap = float(rules.limit("section_80C", 150000))
+d80c = min(d80c_cap, float(form.section_80c_investments or 0.0))
+
+
+d80tta_cap = float(rules.cfg.get("limits", {}).get("section_80TTA", 10000))
+d80tta = min(d80tta_cap, float(bank.savings_interest or 0.0))
+
+
+hra_exempt = 0.0
+if rent and (rent.monthly_rent > 0 and rent.months_paid > 0):
+annual_rent = rent.monthly_rent * rent.months_paid
+hra_exempt = compute_hra_exemption(basic_da, hra_received, annual_rent, rent.city, rules)
+
+
+return {
+"80C": round(d80c, 2),
+"80TTA": round(d80tta, 2),
+"HRA_Exempt": round(hra_exempt, 2),
+}

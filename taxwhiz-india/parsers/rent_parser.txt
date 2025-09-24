@@ -1,0 +1,37 @@
+from __future__ import annotations
+import pytesseract
+from PIL import Image
+import re
+from ..types import RentInfo
+from ..utils import clean_money
+
+
+RENT_RE = re.compile(r"rent\s*(amount)?\s*[:=]?\s*([0-9,]+)", re.I)
+LANDLORD_RE = re.compile(r"landlord\s*[:=]?\s*([A-Za-z .]+)", re.I)
+MONTHS_RE = re.compile(r"months?\s*[:=]?\s*([0-9]{1,2})", re.I)
+CITY_RE = re.compile(r"city\s*[:=]?\s*([A-Za-z ]+)", re.I)
+
+
+
+
+def parse_rent(path: str) -> RentInfo:
+# For PDFs, a future enhancement is to rasterize first; for now handle images
+img = Image.open(path)
+text = pytesseract.image_to_string(img)
+
+
+def grab(rex: re.Pattern[str], idx: int = 1):
+m = rex.search(text)
+return m.group(idx).strip() if m else None
+
+
+monthly_rent = clean_money(grab(RENT_RE, 2) or 0)
+months_paid = int(grab(MONTHS_RE) or 0)
+
+
+return RentInfo(
+monthly_rent=monthly_rent,
+months_paid=months_paid,
+landlord=grab(LANDLORD_RE),
+city=grab(CITY_RE),
+)
